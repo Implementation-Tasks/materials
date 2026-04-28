@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DeskMind - Gợi ý đổi tên file</title>
+  <link rel="stylesheet" href="deskmind-shared.css">
+  <style>
+    :root {
+      --naming-table-columns: 52px minmax(240px, 1.2fr) minmax(280px, 1.45fr) 132px 104px;
+      --naming-table-gap: 16px;
+      --naming-table-min-width: 980px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { min-height: 100vh; padding: 40px 20px; display: flex; flex-direction: column; align-items: center; }
+    .desktop-icon { position: absolute; top: 20px; left: 30px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .icon-image { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; font-size: 30px; }
+    .main-container { width: 100%; max-width: 1100px; overflow: hidden; }
+    .header, .footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .path-display { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .header-buttons, .toolbar, .footer-actions { display: flex; align-items: center; gap: 15px; }
+    .table-shell { background: var(--dm-bg-surface); overflow-x: auto; overflow-y: hidden; }
+    .table-header, .file-item {
+      display: grid;
+      grid-template-columns: var(--naming-table-columns);
+      column-gap: var(--naming-table-gap);
+      align-items: center;
+      width: max(100%, var(--naming-table-min-width));
+      min-width: var(--naming-table-min-width);
+      box-sizing: border-box;
+    }
+    .table-header { padding: 12px 25px; }
+    .file-item { padding: 15px 25px; min-height: var(--dm-row-min-height); cursor: pointer; }
+    .file-item:hover { background: var(--dm-bg-hover); }
+    .table-header > div, .file-item > div { min-width: 0; }
+    .table-header > div:nth-child(1), .table-header > div:nth-child(4), .table-header > div:nth-child(5) { justify-self: center; text-align: center; }
+    .file-list { background: var(--dm-bg-surface); width: max(100%, var(--naming-table-min-width)); min-width: var(--naming-table-min-width); }
+    .checkbox {
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--dm-border-soft);
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--dm-bg-panel);
+      transition: all 0.2s;
+    }
+    .checkbox.checked {
+      background: var(--dm-accent);
+      border-color: var(--dm-accent);
+    }
+    .checkbox.checked::after {
+      content: '✓';
+      color: white;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    .checkbox.disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    .file-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .file-icon { font-size: 28px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .file-details { min-width: 0; }
+    .file-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .suggest-input { width: 100%; }
+    .status-badge { justify-self: center; width: 100%; max-width: 132px; }
+    .status-none { background: transparent; color: var(--dm-text-muted); box-shadow: none; padding-left: 0; padding-right: 0; }
+    .action-buttons { display: flex; justify-content: center; align-items: center; gap: 10px; justify-self: center; width: 100%; }
+    .footer { gap: 16px; }
+    .modal-backdrop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.6); z-index: 1000; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: min(640px, 100%); overflow: hidden; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { max-height: min(70vh, 720px); overflow: auto; }
+    .help-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .help-item { padding: 12px; font-size: var(--dm-font-size-sm); }
+    .form-row { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; font-size: var(--dm-font-size-sm); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+    .empty-state { padding: 40px; text-align: center; color: var(--dm-text-muted); }
+    @media (max-width: 900px) {
+      .table-header, .file-item { grid-template-columns: 52px 1fr; width: 100%; min-width: 0; }
+      .table-shell, .file-list { width: 100%; min-width: 0; }
+      .table-header > :nth-child(n + 3), .file-item > :nth-child(n + 3) { grid-column: 2; }
+      .footer { flex-direction: column; align-items: stretch; }
+      .footer-actions { justify-content: space-between; }
+    }
+  </style>
+</head>
+<body>
+  <div class="desktop-icon">
+    <div class="icon-image">📁</div>
+    <div class="icon-label">DeskMind<br>Tài liệu</div>
+  </div>
+
+  <div class="main-container">
+    <div class="header">
+      <div class="path-display">
+        <span class="folder-icon-small">📁</span>
+        <span id="currentPathLabel">Chưa có thư mục nào được chọn</span>
+      </div>
+      <div class="header-buttons">
+        <button class="start-button" id="btnRescan">Phân tích lại</button>
+        <button class="settings-button" id="btnTheme" title="Đổi giao diện">🌙</button>
+        <button class="settings-button" id="btnAiSettings" title="Cài đặt AI">⚙️</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button class="toolbar-button" id="btnChangeFolder"><span>📁</span> Thay đổi thư mục</button>
+      <button class="toolbar-button" id="btnRenameFolder"><span>✏️</span> Đổi tên thư mục</button>
+      <button class="toolbar-button" id="btnGoMove"><span>📦</span> Gợi ý di chuyển file</button>
+      <button class="toolbar-button active"><span>📝</span> Gợi ý đổi tên file</button>
+      <button class="toolbar-button" id="btnCreateFolder"><span>🗂️</span> Tạo thư mục mới</button>
+      <button class="toolbar-button" id="btnHelp"><span>❓</span> Trợ giúp</button>
+    </div>
+
+    <input type="file" id="folderPicker" webkitdirectory directory multiple style="display:none">
+
+    <div class="table-shell">
+      <div class="table-header">
+        <div style="display: flex; justify-content: center; width: 100%;">
+          <div class="checkbox" id="headerCheckbox" onclick="toggleAllFiles()"></div>
+        </div>
+        <div>Tên file</div>
+        <div>Đề xuất đổi tên</div>
+        <div>Trạng thái</div>
+        <div>Hành động</div>
+      </div>
+      <div class="file-list" id="fileList"></div>
+    </div>
+
+    <div class="footer">
+      <button class="apply-button" id="applyButton"><span>✓</span> Áp dụng cho 0 file đã chọn</button>
+      <div class="footer-actions">
+        <button class="clear-button" id="selectAllButton">Chọn tất cả</button>
+        <button class="clear-button" id="deselectAllButton">Bỏ chọn tất cả</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="helpModal">
+    <div class="modal">
+      <div class="modal-header"><strong>Trợ giúp</strong><button class="btn" id="btnCloseHelp">Đóng</button></div>
+      <div class="modal-body">
+        <div class="help-grid">
+          <div class="help-item"><div class="help-title">Chọn file</div><div class="help-text">Nhấn vào từng dòng để chọn hoặc bỏ chọn file. Số lượng được cập nhật ngay ở nút “Áp dụng”.</div></div>
+          <div class="help-item"><div class="help-title">Sử dụng gợi ý đổi tên</div><div class="help-text">Chọn thư mục cần phân tích, nhấn “Phân tích lại”, xem cột đề xuất đổi tên và chỉnh thủ công nếu cần.</div></div>
+          <div class="help-item"><div class="help-title">Sửa tên đề xuất</div><div class="help-text">Bạn có thể sửa trực tiếp trong ô “Đề xuất đổi tên” hoặc nhấn nút ✏️ để chỉnh tay cho từng file.</div></div>
+          <div class="help-item"><div class="help-title">Trạng thái</div><div class="help-text">“Sẵn sàng” là có thể áp dụng ngay. “Cần xem lại” là nên kiểm tra lại tên đề xuất. “Bỏ qua” là mục không được xử lý đổi tên.</div></div>
+          <div class="help-item"><div class="help-title">Chuyển sang gợi ý di chuyển</div><div class="help-text">Nhấn “Gợi ý di chuyển file” để quay về <code>filesorting.html</code>. Danh sách hiện có sẽ được lưu lại để hai màn hình đồng nhất.</div></div>
+          <div class="help-item"><div class="help-title">Tạo hoặc đổi tên thư mục</div><div class="help-text">“Tạo thư mục mới” tạo thư mục con ngay trong thư mục hiện hành. “Đổi tên thư mục” đổi tên chính thư mục hiện hành.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="pathModal">
+    <div class="modal">
+      <div class="modal-header"><strong>Đường dẫn thư mục</strong><button class="btn" id="btnClosePath">Đóng</button></div>
+      <div class="modal-body">
+        <div class="form-row"><div class="form-label">Nhập đường dẫn tuyệt đối</div><input class="text-input" id="backendFolderPathInput" placeholder="Ví dụ: C:\Users\ACE DUKE\Downloads_Test"></div>
+        <div class="modal-actions"><button class="clear-button" id="btnCancelPath">Hủy</button><button class="start-button" id="btnConfirmPath">Xác nhận</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="createModal">
+    <div class="modal">
+      <div class="modal-header"><strong>Tạo thư mục mới</strong><button class="btn" id="btnCloseCreate">Đóng</button></div>
+      <div class="modal-body">
+        <div class="form-row"><div class="form-label">Tên thư mục mới</div><input class="text-input" id="newFolderName" placeholder="Ví dụ: newfolder"></div>
+        <div class="modal-actions"><button class="clear-button" id="btnCancelCreate">Hủy</button><button class="start-button" id="btnConfirmCreate">Tạo thư mục</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="renameModal">
+    <div class="modal">
+      <div class="modal-header"><strong>Đổi tên thư mục hiện hành</strong><button class="btn" id="btnCloseRename">Đóng</button></div>
+      <div class="modal-body">
+        <div class="form-row" id="currentPathRow"><div class="form-label">Đường dẫn hiện tại</div><input class="text-input" id="currentFolderPathInput" placeholder="Ví dụ: C:\Users\admin\Desktop\newfolder"></div>
+        <div class="form-row"><div class="form-label">Tên thư mục mới</div><input class="text-input" id="newFolderNameInput" placeholder="Ví dụ: rename"></div>
+        <div class="modal-actions"><button class="clear-button" id="btnCancelRename">Hủy</button><button class="start-button" id="btnConfirmRename">Đổi tên</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="aiSettingsModal">
+    <div class="modal">
+      <div class="modal-header"><strong>Cài đặt AI</strong><button class="btn" id="btnCloseAiSettings">Đóng</button></div>
+      <div class="modal-body">
+        <div class="form-row"><div class="form-label">Provider</div><select class="text-input" id="aiProviderSelect"><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="together">Together AI</option><option value="deepseek">DeepSeek</option><option value="openai_compatible">OpenAI-compatible khác</option><option value="gemini">Gemini</option><option value="fallback">Fallback miễn phí</option></select></div>
+        <div class="form-row"><div class="form-label">Model</div><input type="text" class="text-input" id="aiModelInput" placeholder="Ví dụ: gpt-4o-mini hoặc gemini-1.5-flash"></div>
+        <div class="form-row"><div class="form-label">Base URL</div><input type="text" class="text-input" id="aiBaseUrlInput" placeholder="Ví dụ: https://api.openai.com/v1"></div>
+        <div class="form-row"><div class="form-label">API Key</div><input type="password" class="text-input" id="aiApiKeyInput" placeholder="Nhập API key"></div>
+        <div class="form-row"><div class="form-label">Gemini API Key</div><input type="password" class="text-input" id="geminiApiKeyInput" placeholder="Nhập Gemini API key nếu dùng Gemini"></div>
+        <div class="modal-actions"><button class="clear-button" id="btnCancelAiSettings">Hủy</button><button class="start-button" id="btnSaveAiSettings">Lưu</button></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let files = [];
+    let backendFolderPath = localStorage.getItem('deskmind.backendFolderPath') || '';
+    let sourceDirHandle = null;
+    const snapshotKey = 'deskmind.selectedFolderSnapshot';
+    const iconByExt = { '.jpg':'🖼️','.jpeg':'🖼️','.png':'🖼️','.pdf':'📄','.doc':'📄','.docx':'📄','.txt':'📄','.xlsx':'📊','.csv':'📊','.pptx':'🎞️','.mp4':'🎬','.mp3':'🎵','.py':'💻','.js':'💻','.html':'💻','.css':'💻','.zip':'🗜️','.rar':'🗜️', dir:'📁' };
+    const AI_PROVIDER_PRESETS = {
+      openai:{ backendProvider:'openai_compatible', baseUrl:'https://api.openai.com/v1', model:'gpt-4o-mini', apiKeyLabel:'OpenAI API Key', apiKeyPlaceholder:'Nhập OpenAI API key', geminiEnabled:false },
+      openrouter:{ backendProvider:'openai_compatible', baseUrl:'https://openrouter.ai/api/v1', model:'openai/gpt-4o-mini', apiKeyLabel:'OpenRouter API Key', apiKeyPlaceholder:'Nhập OpenRouter API key', geminiEnabled:false },
+      groq:{ backendProvider:'openai_compatible', baseUrl:'https://api.groq.com/openai/v1', model:'llama-3.1-8b-instant', apiKeyLabel:'Groq API Key', apiKeyPlaceholder:'Nhập Groq API key', geminiEnabled:false },
+      together:{ backendProvider:'openai_compatible', baseUrl:'https://api.together.xyz/v1', model:'meta-llama/Llama-3.3-70B-Instruct-Turbo-Free', apiKeyLabel:'Together API Key', apiKeyPlaceholder:'Nhập Together API key', geminiEnabled:false },
+      deepseek:{ backendProvider:'openai_compatible', baseUrl:'https://api.deepseek.com/v1', model:'deepseek-chat', apiKeyLabel:'DeepSeek API Key', apiKeyPlaceholder:'Nhập DeepSeek API key', geminiEnabled:false },
+      openai_compatible:{ backendProvider:'openai_compatible', baseUrl:'https://api.openai.com/v1', model:'gpt-4o-mini', apiKeyLabel:'API Key', apiKeyPlaceholder:'Nhập API key cho provider đã chọn', geminiEnabled:false },
+      gemini:{ backendProvider:'gemini', baseUrl:'', model:'gemini-1.5-flash', apiKeyLabel:'API Key (không dùng)', apiKeyPlaceholder:'Không cần cho Gemini', geminiEnabled:true },
+      fallback:{ backendProvider:'fallback', baseUrl:'', model:'', apiKeyLabel:'API Key (không cần)', apiKeyPlaceholder:'Chế độ miễn phí, không cần API key', geminiEnabled:false }
+    };
+
+    function $(id) { return document.getElementById(id); }
+    function bindClick(id, handler) { const el = $(id); if (!el) return; el.onclick = handler; }
+    function isAbsolutePath(v) { v = String(v || '').trim(); return /^[a-zA-Z]:[\\/]/.test(v) || v.startsWith('\\\\') || v.startsWith('/'); }
+    function basename(v) { return String(v || '').split(/[/\\]/).filter(Boolean).pop() || ''; }
+    function dirname(v) { const p = String(v || '').split(/[/\\]/).filter(Boolean); if (p.length <= 1) return ''; p.pop(); return p.join(String(v || '').includes('\\') || /^[a-zA-Z]:/.test(v) ? '\\' : '/'); }
+    function joinPath(a, b) { if (!a) return b; const s = a.includes('\\') ? '\\' : '/'; return a.replace(/[\\/]+$/, '') + s + b.replace(/^[\\/]+/, ''); }
+    function ext(name) { const i = String(name || '').lastIndexOf('.'); return i >= 0 ? String(name).slice(i).toLowerCase() : ''; }
+    function icon(name, isDir) { return isDir ? iconByExt.dir : (iconByExt[ext(name)] || '❓'); }
+    function esc(v) { return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function openModal(id) { $(id)?.classList.add('open'); }
+    function closeModal(id) { $(id)?.classList.remove('open'); }
+    function setPathLabel(label) { $('currentPathLabel').textContent = label || 'Chưa có thư mục nào được chọn'; localStorage.setItem('selectedFolder', label || ''); }
+
+    function getPreferredTheme() {
+      const saved = localStorage.getItem('deskmind.theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'light') document.documentElement.classList.add('light');
+      else document.documentElement.classList.remove('light');
+      const btn = $('btnTheme');
+      if (btn) btn.textContent = theme === 'light' ? '🌞' : '🌙';
+      localStorage.setItem('deskmind.theme', theme);
+    }
+
+    function loadStoredAiSettings() {
+      try { return JSON.parse(localStorage.getItem('deskmind.aiSettings') || '{}'); }
+      catch { return {}; }
+    }
+
+    function saveStoredAiSettings(settings) {
+      localStorage.setItem('deskmind.aiSettings', JSON.stringify(settings || {}));
+    }
+
+    function guessSelectedProvider(settings) {
+      const data = settings || {};
+      if (data.selected_provider && AI_PROVIDER_PRESETS[data.selected_provider]) return data.selected_provider;
+      const provider = String(data.provider || '').trim();
+      if (provider === 'gemini' || provider === 'fallback') return provider;
+      const baseUrl = String(data.base_url || data.baseUrl || '').toLowerCase();
+      if (baseUrl.includes('openrouter.ai')) return 'openrouter';
+      if (baseUrl.includes('api.groq.com')) return 'groq';
+      if (baseUrl.includes('api.together.xyz')) return 'together';
+      if (baseUrl.includes('api.deepseek.com')) return 'deepseek';
+      if (baseUrl.includes('api.openai.com')) return 'openai';
+      return 'openai_compatible';
+    }
+
+    function applyAiProviderPreset(selectedProvider, options = {}) {
+      const preset = AI_PROVIDER_PRESETS[selectedProvider] || AI_PROVIDER_PRESETS.openai_compatible;
+      const keepValues = options.keepValues !== false;
+      const providerInput = $('aiProviderSelect');
+      const modelInput = $('aiModelInput');
+      const baseUrlInput = $('aiBaseUrlInput');
+      const apiKeyInput = $('aiApiKeyInput');
+      const apiKeyLabel = apiKeyInput ? apiKeyInput.parentElement?.querySelector('.form-label') : null;
+      const geminiApiKeyInput = $('geminiApiKeyInput');
+      const geminiRow = geminiApiKeyInput ? geminiApiKeyInput.parentElement : null;
+
+      if (providerInput) providerInput.value = selectedProvider;
+      if (modelInput && (!keepValues || !String(modelInput.value || '').trim())) modelInput.value = preset.model || '';
+      if (baseUrlInput) {
+        baseUrlInput.disabled = preset.backendProvider !== 'openai_compatible';
+        if (!keepValues || !String(baseUrlInput.value || '').trim() || baseUrlInput.disabled) baseUrlInput.value = preset.baseUrl || '';
+      }
+      if (apiKeyInput) {
+        apiKeyInput.disabled = preset.backendProvider === 'fallback' || preset.backendProvider === 'gemini';
+        apiKeyInput.placeholder = preset.apiKeyPlaceholder;
+      }
+      if (apiKeyLabel) apiKeyLabel.textContent = preset.apiKeyLabel;
+      if (geminiRow) geminiRow.style.display = preset.geminiEnabled ? '' : 'none';
+    }
+
+    function fillAiSettingsForm(settings) {
+      const data = settings || {};
+      const provider = guessSelectedProvider(data);
+      const preset = AI_PROVIDER_PRESETS[provider] || AI_PROVIDER_PRESETS.openai_compatible;
+      if ($('aiProviderSelect')) $('aiProviderSelect').value = provider;
+      if ($('aiModelInput')) $('aiModelInput').value = data.model || preset.model || '';
+      if ($('aiBaseUrlInput')) $('aiBaseUrlInput').value = data.base_url || data.baseUrl || preset.baseUrl || '';
+      if ($('aiApiKeyInput')) $('aiApiKeyInput').value = '';
+      if ($('geminiApiKeyInput')) $('geminiApiKeyInput').value = '';
+      applyAiProviderPreset(provider, { keepValues: true });
+    }
+
+    function backendBase() {
+      const saved = localStorage.getItem('backendBaseUrl');
+      const fallback = (location.protocol === 'file:' || location.origin === 'null') ? 'http://127.0.0.1:9000' : location.origin;
+      const base = saved && saved.trim() ? saved : fallback;
+      return base.endsWith('/') ? base.slice(0, -1) : base;
+    }
+
+    async function probe(base) {
+      if (!base) return false;
+      base = base.endsWith('/') ? base.slice(0, -1) : base;
+      for (const url of [`${base}/health`, `${base}/`]) {
+        try {
+          const r = await fetch(url, { cache: 'no-store' });
+          if (!r.ok) continue;
+          await r.json().catch(() => ({}));
+          localStorage.setItem('backendBaseUrl', base);
+          return true;
+        } catch {}
+      }
+      return false;
+    }
+
+    async function ensureBackend() {
+      const candidates = [...new Set([
+        'http://127.0.0.1:9000',
+        'http://127.0.0.1:8012',
+        location.origin && location.origin !== 'null' ? location.origin : '',
+        localStorage.getItem('backendBaseUrl'),
+        location.hostname ? `http://${location.hostname}:9000` : ''
+      ].filter(Boolean))];
+      for (const base of candidates) {
+        if (await probe(base)) return backendBase();
+      }
+      return backendBase();
+    }
+
+    async function apiJson(path, options) {
+      await ensureBackend();
+      const r = await fetch(backendBase() + path, options);
+      if (!r.ok) {
+        let t = '';
+        try { t = await r.text(); } catch {}
+        throw new Error(t || ('HTTP ' + r.status));
+      }
+      return r.json();
+    }
+
+    function saveSnapshot(label) {
+      localStorage.setItem(snapshotKey, JSON.stringify({
+        label: String(label || ''),
+        savedAt: new Date().toISOString(),
+        items: files.map(f => ({
+          name: f.name,
+          sizeBytes: f.sizeBytes || 0,
+          modifiedAt: f.modifiedAt || '',
+          currentPath: f.currentPath || '',
+          suggestedPath: f.suggestedPath || f.currentPath || '',
+          suggestion: f.suggestion || '',
+          status: f.status || 'none',
+          checked: Boolean(f.checked),
+          originalPath: f.originalPath || '',
+          fullPath: f.originalPath || f.fullPath || ''
+        }))
+      }));
+    }
+
+    function loadJson(key) {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch { return null; }
+    }
+
+    function normalize(item, i, fallback) {
+      const path = item.fullPath || item.path || item.originalPath || '';
+      const name = item.name || basename(path) || `file-${i + 1}`;
+      const isDir = Boolean(item.is_dir);
+      const suggestion = String(item.suggestion || '').trim();
+      const status = isDir ? 'skip' : (item.status || ((suggestion && suggestion !== name) ? 'review' : 'none'));
+      return {
+        id: i + 1,
+        name,
+        icon: icon(name, isDir),
+        sizeBytes: Number(item.sizeBytes ?? item.size) || 0,
+        modifiedAt: item.modifiedAt || item.modified || '',
+        currentPath: item.currentPath || dirname(path) || fallback || '',
+        suggestedPath: item.suggestedPath || item.currentPath || dirname(path) || fallback || '',
+        suggestion,
+        status,
+        checked: Boolean(item.checked),
+        originalPath: path
+      };
+    }
+
+    function getRelativeDir(v) {
+      const p = String(v || '').split('/');
+      return p.length > 2 ? p.slice(1, -1).join('/') : '';
+    }
+
+    function buildFilesFromFileList(fileList, rootLabel) {
+      return Array.from(fileList || []).map((file, i) => {
+        const relativePath = String(file.webkitRelativePath || file.name || '');
+        const relativeDir = getRelativeDir(relativePath);
+        const currentPath = relativeDir ? `${rootLabel}/${relativeDir}` : rootLabel;
+        return {
+          id: i + 1,
+          name: file.name || `file-${i + 1}`,
+          icon: icon(file.name, false),
+          sizeBytes: Number(file.size) || 0,
+          modifiedAt: file.lastModified ? new Date(file.lastModified).toISOString() : '',
+          currentPath,
+          suggestedPath: currentPath,
+          suggestion: '',
+          status: 'none',
+          checked: false,
+          originalPath: ''
+        };
+      });
+    }
+
+    function applyPickedFiles(fileList) {
+      const list = Array.from(fileList || []);
+      if (!list.length) return;
+      const rootLabel = list[0].webkitRelativePath ? list[0].webkitRelativePath.split('/')[0] : 'Thư mục đã chọn';
+      sourceDirHandle = null;
+      backendFolderPath = '';
+      localStorage.removeItem('deskmind.backendFolderPath');
+      setPathLabel(rootLabel);
+      files = buildFilesFromFileList(list, rootLabel);
+      render();
+      saveSnapshot(rootLabel);
+    }
+
+    function browseForFolder() {
+      const picker = $('folderPicker');
+      if (picker) {
+        picker.value = '';
+        picker.click();
+        return;
+      }
+      openModal('pathModal');
+    }
+
+    function statusText(status) {
+      if (status === 'ready') return 'Sẵn sàng';
+      if (status === 'review') return 'Cần xem lại';
+      if (status === 'skip') return 'Bỏ qua';
+      return 'Chưa có gợi ý';
+    }
+
+    function formatMeta(size, modified, currentPath) {
+      const parts = [];
+      if (size > 0) parts.push(`${size.toLocaleString('vi-VN')} B`);
+      if (modified) {
+        const d = new Date(modified);
+        parts.push(Number.isNaN(d.getTime()) ? String(modified) : d.toLocaleString('vi-VN'));
+      }
+      if (!parts.length && currentPath) parts.push(currentPath);
+      return parts.join(' • ');
+    }
+
+    function render() {
+      const list = $('fileList');
+      if (!files.length) {
+        list.innerHTML = '<div class="empty-state">Không tìm thấy file nào trong thư mục.</div>';
+        updateApply();
+        return;
+      }
+
+      list.innerHTML = files.map(file => `
+        <div class="file-item" onclick="toggleCheck(${file.id})">
+          <div class="checkbox ${file.checked ? 'checked' : ''} ${file.status === 'skip' ? 'disabled' : ''}"></div>
+          <div class="file-info">
+            <div class="file-icon">${file.icon}</div>
+            <div class="file-details">
+              <div class="file-name" title="${esc(file.name)}">${esc(file.name)}</div>
+              <div class="file-meta">${esc(formatMeta(file.sizeBytes, file.modifiedAt, file.currentPath))}</div>
+            </div>
+          </div>
+          <div>
+            <input class="suggest-input text-input" value="${esc(file.suggestion)}" ${file.status === 'skip' ? 'disabled' : ''} oninput="updateSuggestion(${file.id}, this.value)" onclick="event.stopPropagation()">
+          </div>
+          <div class="status-badge ${file.status === 'none' ? 'status-none' : `status-${file.status}`}">${esc(statusText(file.status))}</div>
+          <div class="action-buttons">
+            <button class="action-icon" onclick="event.stopPropagation();editSuggestion(${file.id})" title="Chỉnh sửa">✏️</button>
+            <button class="action-icon" onclick="event.stopPropagation();showInfo(${file.id})" title="Thông tin">ⓘ</button>
+          </div>
+        </div>
+      `).join('');
+
+      updateApply();
+    }
+
+    function updateApply() {
+      const selectable = files.filter(f => f.status !== 'skip');
+      const count = files.filter(f => f.checked).length;
+      $('applyButton').innerHTML = `<span>✓</span> Áp dụng cho ${count} file đã chọn`;
+
+      const headerCheckbox = $('headerCheckbox');
+      if (headerCheckbox) {
+        if (selectable.length > 0 && selectable.every(f => f.checked)) {
+          headerCheckbox.classList.add('checked');
+        } else {
+          headerCheckbox.classList.remove('checked');
+        }
+      }
+    }
+
+    function toggleAllFiles() {
+      const selectable = files.filter(f => f.status !== 'skip');
+      if (selectable.length === 0) return;
+
+      const allChecked = selectable.every(f => f.checked);
+      files.forEach(file => {
+        if (file.status !== 'skip') {
+          file.checked = !allChecked;
+        }
+      });
+      render();
+    }
+
+    function toggleCheck(id) {
+      const file = files.find(x => x.id === id);
+      if (!file || file.status === 'skip') return;
+      file.checked = !file.checked;
+      render();
+    }
+
+    function updateSuggestion(id, value) {
+      const file = files.find(x => x.id === id);
+      if (!file || file.status === 'skip') return;
+      file.suggestion = String(value || '').trim();
+      file.status = file.suggestion && file.suggestion !== file.name ? 'review' : 'none';
+      updateApply();
+    }
+
+    function editSuggestion(id) {
+      const file = files.find(x => x.id === id);
+      if (!file || file.status === 'skip') return;
+      const value = prompt(`Nhập tên file mới cho "${file.name}":`, file.suggestion || file.name);
+      if (!value) return;
+      file.suggestion = value.trim();
+      file.status = file.suggestion && file.suggestion !== file.name ? 'review' : 'none';
+      render();
+    }
+
+    function showInfo(id) {
+      const file = files.find(x => x.id === id);
+      if (!file) return;
+      alert(`Tên gốc: ${file.name}\nĐường dẫn: ${file.originalPath || '(không có đường dẫn tuyệt đối)'}\nĐề xuất: ${file.suggestion || '(không có gợi ý)'}\nVị trí hiện tại: ${file.currentPath || '(không rõ)'}`);
+    }
+
+    async function enrich() {
+      const next = await Promise.all(files.map(async file => {
+        if (file.status === 'skip' || !isAbsolutePath(file.originalPath)) return file;
+        try {
+          const data = await apiJson('/suggest-filename', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ file_path: file.originalPath })
+          });
+          const suggested = String(data?.suggested_name || '');
+          const conf = Number(data?.confidence) || 0;
+          const ok = suggested && suggested !== file.name && conf > 0.3;
+          return { ...file, suggestion: ok ? suggested : '', status: ok ? (conf > 0.7 ? 'ready' : 'review') : 'none', checked: Boolean(ok && conf > 0.7) };
+        } catch {
+          return file;
+        }
+      }));
+      files = next;
+      render();
+    }
+
+    async function fetchSuggestions(path) {
+      const data = await apiJson('/list-directory?folder_path=' + encodeURIComponent(path), { cache: 'no-store' });
+      files = (Array.isArray(data?.items) ? data.items : []).map((item, i) => normalize(item, i, path));
+      backendFolderPath = path;
+      localStorage.setItem('deskmind.backendFolderPath', path);
+      setPathLabel(path);
+      render();
+      await enrich();
+      saveSnapshot(path);
+    }
+
+    function hydrate(items, label) {
+      files = (Array.isArray(items) ? items : []).map((item, i) => normalize(item, i, label));
+      render();
+    }
+
+    function openCreateFolderModal() {
+      const input = $('newFolderName');
+      if (input) input.value = localStorage.getItem('deskmind.newFolderName') || 'newfolder';
+      openModal('createModal');
+      setTimeout(() => input?.focus(), 0);
+    }
+
+    function closeCreateFolderModal() { closeModal('createModal'); }
+    function closeRenameFolderModal() { closeModal('renameModal'); }
+
+    function openAiSettingsModal() {
+      fillAiSettingsForm(loadStoredAiSettings());
+      applyAiProviderPreset(String($('aiProviderSelect')?.value || 'openai'), { keepValues: true });
+      openModal('aiSettingsModal');
+      loadAiSettingsFromBackend().then(fillAiSettingsForm).catch(() => {});
+    }
+
+    function closeAiSettingsModal() { closeModal('aiSettingsModal'); }
+
+    async function loadAiSettingsFromBackend() {
+      try {
+        const data = await apiJson('/settings/ai', { cache: 'no-store' });
+        saveStoredAiSettings(data);
+        return data;
+      } catch {
+        return loadStoredAiSettings();
+      }
+    }
+
+    async function saveAiSettingsFromForm() {
+      const selectedProvider = String($('aiProviderSelect')?.value || 'openai');
+      const preset = AI_PROVIDER_PRESETS[selectedProvider] || AI_PROVIDER_PRESETS.openai_compatible;
+      const model = String($('aiModelInput')?.value || '').trim();
+      const baseUrl = String($('aiBaseUrlInput')?.value || '').trim();
+      const apiKey = String($('aiApiKeyInput')?.value || '').trim();
+      const geminiApiKey = String($('geminiApiKeyInput')?.value || '').trim();
+      const payload = {
+        provider: preset.backendProvider,
+        selected_provider: selectedProvider,
+        model,
+        base_url: preset.backendProvider === 'openai_compatible' ? baseUrl : '',
+        api_key: preset.backendProvider === 'openai_compatible' ? apiKey : '',
+        gemini_api_key: preset.backendProvider === 'gemini' ? geminiApiKey : '',
+        gemini_model: preset.backendProvider === 'gemini' ? model : ''
+      };
+      saveStoredAiSettings(payload);
+      try {
+        const data = await apiJson('/settings/ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        saveStoredAiSettings({ ...payload, ...data });
+      } catch (err) {
+        console.error(err);
+        alert('Đã lưu cấu hình AI trên giao diện, nhưng chưa đẩy được xuống backend: ' + (err.message || 'Lỗi không xác định'));
+      }
+    }
+
+    function openRenameFolderModal() {
+      const currentPathInput = $('currentFolderPathInput');
+      const newNameInput = $('newFolderNameInput');
+      const pathRow = $('currentPathRow');
+      if (!backendFolderPath) {
+        const stored = localStorage.getItem('deskmind.backendFolderPath');
+        if (stored && isAbsolutePath(stored)) backendFolderPath = stored.trim();
+        else {
+          const label = $('currentPathLabel')?.textContent.trim() || '';
+          if (label && isAbsolutePath(label)) {
+            backendFolderPath = label;
+            localStorage.setItem('deskmind.backendFolderPath', backendFolderPath);
+          }
+        }
+      }
+      if (currentPathInput) currentPathInput.value = backendFolderPath || '';
+      if (newNameInput) newNameInput.value = backendFolderPath ? basename(backendFolderPath) : '';
+      if (pathRow) pathRow.style.display = (backendFolderPath && isAbsolutePath(backendFolderPath)) ? 'none' : '';
+      openModal('renameModal');
+      setTimeout(() => {
+        if (backendFolderPath && newNameInput) {
+          newNameInput.focus();
+          newNameInput.select();
+        } else {
+          currentPathInput?.focus();
+        }
+      }, 100);
+    }
+
+    async function createFolder(name) {
+      name = String(name || '').trim();
+      if (!name) return;
+      if (backendFolderPath && isAbsolutePath(backendFolderPath)) {
+        const data = await apiJson('/fs/create-folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parent_path: backendFolderPath, folder_name: name })
+        });
+        localStorage.setItem('deskmind.newFolderName', name);
+        alert((data?.existed ? 'Thư mục đã tồn tại: ' : 'Đã tạo thư mục mới: ') + (data?.path || joinPath(backendFolderPath, name)));
+        await fetchSuggestions(backendFolderPath);
+        return;
+      }
+      if (typeof window.showDirectoryPicker !== 'function') {
+        localStorage.setItem('deskmind.newFolderName', name);
+        alert('Trình duyệt hiện tại không hỗ trợ tạo thư mục trực tiếp. Hãy nhập đường dẫn tuyệt đối bằng “Thay đổi thư mục” để dùng chức năng này.');
+        return;
+      }
+      if (!sourceDirHandle) {
+        alert('Chọn thư mục hiện hành nơi bạn muốn tạo thư mục mới.');
+        sourceDirHandle = await window.showDirectoryPicker().catch(() => null);
+        if (!sourceDirHandle) {
+          alert('Đã hủy chọn thư mục. Không tạo được thư mục mới.');
+          return;
+        }
+        setPathLabel(sourceDirHandle.name || 'Thư mục đã chọn');
+      }
+      const newDir = await sourceDirHandle.getDirectoryHandle(name, { create: true });
+      if (newDir) {
+        localStorage.setItem('deskmind.newFolderName', name);
+        alert('Đã tạo thư mục mới: ' + name);
+      } else {
+        alert('Không thể tạo thư mục mới. Vui lòng thử lại.');
+      }
+    }
+
+    async function renameFolder(path, newName) {
+      path = String(path || '').trim();
+      newName = String(newName || '').trim();
+      if (!path || !isAbsolutePath(path)) return alert('Vui lòng nhập đường dẫn tuyệt đối của thư mục hiện hành.');
+      if (!newName) return alert('Vui lòng nhập tên thư mục mới.');
+      const data = await apiJson('/fs/rename-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, new_name: newName })
+      });
+      backendFolderPath = data?.path || joinPath(dirname(path), newName);
+      localStorage.setItem('deskmind.backendFolderPath', backendFolderPath);
+      setPathLabel(backendFolderPath);
+      alert('Đã đổi tên thư mục thành: ' + newName);
+      await fetchSuggestions(backendFolderPath);
+    }
+
+    bindClick('btnHelp', () => openModal('helpModal'));
+    bindClick('btnCloseHelp', () => closeModal('helpModal'));
+    bindClick('helpModal', e => { if (e.target.id === 'helpModal') closeModal('helpModal'); });
+    bindClick('createModal', e => { if (e.target.id === 'createModal') closeCreateFolderModal(); });
+    bindClick('renameModal', e => { if (e.target.id === 'renameModal') closeRenameFolderModal(); });
+    bindClick('pathModal', e => { if (e.target.id === 'pathModal') closeModal('pathModal'); });
+    bindClick('aiSettingsModal', e => { if (e.target.id === 'aiSettingsModal') closeAiSettingsModal(); });
+
+    bindClick('btnChangeFolder', () => browseForFolder());
+    bindClick('btnClosePath', () => closeModal('pathModal'));
+    bindClick('btnCancelPath', () => closeModal('pathModal'));
+    bindClick('btnConfirmPath', async () => {
+      const v = String($('backendFolderPathInput')?.value || '').trim();
+      if (!isAbsolutePath(v)) return alert('Vui lòng nhập đường dẫn tuyệt đối.');
+      closeModal('pathModal');
+      await fetchSuggestions(v);
+    });
+
+    bindClick('btnCreateFolder', () => openCreateFolderModal());
+    bindClick('btnCloseCreate', () => closeCreateFolderModal());
+    bindClick('btnCancelCreate', () => closeCreateFolderModal());
+    bindClick('btnConfirmCreate', async () => {
+      closeCreateFolderModal();
+      try { await createFolder($('newFolderName')?.value); }
+      catch (err) { alert('Tạo thư mục mới thất bại: ' + (err.message || 'Lỗi không xác định')); }
+    });
+
+    bindClick('btnRenameFolder', () => openRenameFolderModal());
+    bindClick('btnCloseRename', () => closeRenameFolderModal());
+    bindClick('btnCancelRename', () => closeRenameFolderModal());
+    bindClick('btnConfirmRename', async () => {
+      closeRenameFolderModal();
+      try { await renameFolder($('currentFolderPathInput')?.value, $('newFolderNameInput')?.value); }
+      catch (err) { alert('Đổi tên thư mục thất bại: ' + (err.message || 'Lỗi không xác định')); }
+    });
+
+    bindClick('btnGoMove', () => {
+      const label = (backendFolderPath && isAbsolutePath(backendFolderPath))
+        ? backendFolderPath
+        : ($('currentPathLabel')?.textContent || localStorage.getItem('selectedFolder') || 'Thư mục đã chọn');
+      saveSnapshot(label);
+      window.location.href = 'filesorting.html';
+    });
+
+    bindClick('btnRescan', async () => {
+      try {
+        if (backendFolderPath && isAbsolutePath(backendFolderPath)) return await fetchSuggestions(backendFolderPath);
+        const stored = localStorage.getItem('deskmind.backendFolderPath') || '';
+        if (isAbsolutePath(stored)) return await fetchSuggestions(stored);
+        alert('Chưa có đường dẫn tuyệt đối để quét lại. Hãy dùng “Thay đổi thư mục”.');
+      } catch (err) {
+        alert('Không thể quét thư mục: ' + (err.message || 'Lỗi không xác định'));
+      }
+    });
+
+    bindClick('btnTheme', () => {
+      const next = document.documentElement.classList.contains('light') ? 'dark' : 'light';
+      applyTheme(next);
+    });
+
+    bindClick('btnAiSettings', () => openAiSettingsModal());
+    bindClick('btnCloseAiSettings', () => closeAiSettingsModal());
+    bindClick('btnCancelAiSettings', () => closeAiSettingsModal());
+    bindClick('btnSaveAiSettings', async () => {
+      await saveAiSettingsFromForm();
+      closeAiSettingsModal();
+    });
+
+    $('aiProviderSelect')?.addEventListener('change', e => {
+      applyAiProviderPreset(String(e.target?.value || 'openai'), { keepValues: false });
+    });
+
+    bindClick('selectAllButton', () => {
+      files.forEach(file => { if (file.status !== 'skip') file.checked = true; });
+      render();
+    });
+
+    bindClick('deselectAllButton', () => {
+      files.forEach(file => { file.checked = false; });
+      render();
+    });
+
+    bindClick('applyButton', async () => {
+      const chosen = files.filter(f => f.checked && f.originalPath && f.suggestion && f.suggestion !== f.name);
+      if (!chosen.length) return alert('Chưa có file hợp lệ nào được chọn để đổi tên.');
+      if (!(backendFolderPath && isAbsolutePath(backendFolderPath))) {
+        return alert(`Sẽ đổi tên ${chosen.length} file:\n\n` + chosen.map(f => `${f.name} -> ${f.suggestion}`).join('\n'));
+      }
+      try {
+        const data = await apiJson('/fs/rename-files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: chosen.map(f => ({ path: f.originalPath, new_name: f.suggestion, overwrite: false })) })
+        });
+        alert(`Đã xử lý.\nĐổi tên: ${typeof data.renamed === 'number' ? data.renamed : 0}\nTrùng tên: ${typeof data.conflicts === 'number' ? data.conflicts : 0}\nLỗi: ${typeof data.errors === 'number' ? data.errors : 0}`);
+        await fetchSuggestions(backendFolderPath);
+      } catch (err) {
+        alert('Đổi tên file thất bại: ' + (err.message || 'Lỗi không xác định'));
+      }
+    });
+
+    $('folderPicker')?.addEventListener('change', e => applyPickedFiles(e.target?.files));
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') ['helpModal', 'pathModal', 'createModal', 'renameModal', 'aiSettingsModal'].forEach(closeModal);
+    });
+
+    (async function boot() {
+      applyTheme(getPreferredTheme());
+      const snap = loadJson(snapshotKey);
+      const last = loadJson('deskmind.lastScan');
+      const selected = localStorage.getItem('selectedFolder') || '';
+      try {
+        if (snap && Array.isArray(snap.items) && snap.items.length) {
+          setPathLabel(snap.label || selected || 'Thư mục đã chọn');
+          hydrate(snap.items, snap.label || selected);
+          return;
+        }
+        if (backendFolderPath && isAbsolutePath(backendFolderPath)) return await fetchSuggestions(backendFolderPath);
+        if (last && Array.isArray(last.items) && last.items.length) {
+          setPathLabel(last.path || selected || 'Thư mục đã chọn');
+          hydrate(last.items, last.path || selected);
+          return;
+        }
+        setPathLabel(selected || 'Chưa có thư mục nào được chọn');
+        render();
+      } catch (err) {
+        console.error(err);
+        alert('Không thể khởi tạo màn hình đổi tên file: ' + (err.message || 'Lỗi không xác định'));
+      }
+    })();
+  </script>
+</body>
+</html>

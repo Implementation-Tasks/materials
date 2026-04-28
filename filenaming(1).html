@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeskMind - Quản lý File</title>
+    <link rel="stylesheet" href="settings.css">
+    <style>
+        /* CSS Custom Properties for Theming */
+        :root {
+            --bg-gradient-start: #1a2332;
+            --bg-gradient-end: #2d4a6f;
+            --main-bg: #1e1e1e;
+            --header-bg: #2d2d2d;
+            --border-color: #3d3d3d;
+            --text-primary: #e0e0e0;
+            --text-secondary: #b0b0b0;
+            --button-bg: #3d3d3d;
+            --button-hover: #4d4d4d;
+            --file-item-hover: #252525;
+            --file-item-selected: #2a2a3e;
+            --path-box-bg: #2a2a2a;
+            --destination-box-bg: #2a4a2a;
+            --suggestion-color: #b0e0b0;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+        }
+
+        .desktop-icon {
+            position: fixed;
+            top: 30px;
+            left: 30px;
+            width: 80px;
+            text-align: center;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .desktop-icon:hover {
+            transform: scale(1.05);
+        }
+
+        .icon-image {
+            font-size: 48px;
+            margin-bottom: 5px;
+        }
+
+        .icon-label {
+            font-size: 12px;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            line-height: 1.3;
+        }
+
+        .main-container {
+            background: var(--main-bg);
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: var(--header-bg);
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .path-display {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--text-primary);
+            font-size: 14px;
+        }
+
+        .path-display span:first-child {
+            font-size: 18px;
+        }
+
+        .header-buttons {
+            display: flex;
+            gap: 12px;
+        }
+
+        .start-button {
+            background: #4caf50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .start-button:hover {
+            background: #45a049;
+        }
+
+        .settings-button {
+            background: #424242;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .settings-button:hover {
+            background: #505050;
+        }
+
+        .toolbar {
+            background: var(--header-bg);
+            padding: 12px 24px;
+            display: flex;
+            gap: 12px;
+            border-bottom: 1px solid var(--border-color);
+            flex-wrap: wrap;
+        }
+
+        .toolbar button {
+            background: var(--button-bg);
+            color: var(--text-primary);
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .toolbar button:hover {
+            background: var(--button-hover);
+        }
+
+        .toolbar button.active {
+            background: #007AFF;
+            color: white;
+        }
+
+        .table-header {
+            display: grid;
+            grid-template-columns: 50px 2fr 2fr 150px 150px;
+            gap: 16px;
+            padding: 16px 24px;
+            background: var(--header-bg);
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 600;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .file-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .file-item {
+            display: grid;
+            grid-template-columns: 50px 2fr 2fr 150px 150px;
+            gap: 16px;
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border-color);
+            align-items: center;
+            transition: background 0.2s;
+        }
+
+        .file-item:hover {
+            background: var(--file-item-hover);
+        }
+
+        .file-item.selected {
+            background: var(--file-item-selected);
+        }
+
+        .file-checkbox {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--text-primary);
+        }
+
+        .file-icon {
+            font-size: 24px;
+        }
+
+        .file-details {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .file-name {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .file-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            opacity: 0.7;
+            margin-top: 2px;
+        }
+
+        .file-suggestion {
+            color: var(--suggestion-color);
+            font-size: 14px;
+        }
+
+        .loading-spinner {
+            color: var(--text-secondary);
+            font-style: italic;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .action-button.ai-rename {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+        }
+
+        .action-button.ai-rename:hover:not(:disabled) {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+            transform: translateY(-1px);
+        }
+
+        .action-button.ai-rename:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            text-align: center;
+            display: inline-block;
+            min-width: 80px;
+        }
+
+        .status-ready {
+            background: #4caf50;
+            color: white;
+        }
+
+        .status-review {
+            background: #ff9800;
+            color: white;
+        }
+
+        .status-skip {
+            background: #e8e8e8;
+            color: #616161;
+        }
+
+        .status-none {
+            background: transparent;
+            color: var(--text-secondary);
+        }
+
+        .confidence-indicator {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            align-items: center;
+        }
+
+        .confidence-bar {
+            width: 100%;
+            height: 4px;
+            background: #3d3d3d;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            transition: width 0.3s ease;
+        }
+
+        .confidence-high {
+            background: linear-gradient(90deg, #4caf50, #66bb6a);
+        }
+
+        .confidence-medium {
+            background: linear-gradient(90deg, #ff9800, #ffb74d);
+        }
+
+        .confidence-low {
+            background: linear-gradient(90deg, #f44336, #ef5350);
+        }
+
+        .confidence-text {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .file-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .action-button {
+            background: var(--button-bg);
+            color: var(--text-primary);
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .action-button:hover {
+            background: var(--button-hover);
+        }
+
+        .action-button.delete {
+            color: #ff5252;
+        }
+
+        .footer {
+            background: var(--header-bg);
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .apply-button {
+            background: #4caf50;
+            color: white;
+            border: none;
+            padding: 12px 32px;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3);
+        }
+
+        .apply-button:hover {
+            background: #45a049;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(76, 175, 80, 0.4);
+        }
+
+        .apply-button:disabled {
+            background: #424242;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .footer-actions {
+            display: flex;
+            gap: 12px;
+        }
+
+        .footer-actions button {
+            background: var(--button-bg);
+            color: var(--text-primary);
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .footer-actions button:hover {
+            background: var(--button-hover);
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="header">
+            <div class="path-display">
+                <span>📁</span>
+                <span id="folderPath">C:\Users\ACE DUKE\Downloads_Test</span>
+            </div>
+            <div class="header-buttons">
+                <button class="start-button" id="scanButton" data-i18n="start_scan">Bắt đầu Quét</button>
+                <button class="settings-button" onclick="Settings.openModal()">⚙️</button>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <button id="changeFolderBtn" data-i18n="change_folder">📁 Thay đổi thư mục</button>
+            <button id="moveSuggestButton" data-i18n="move_suggestions">📦 Gợi ý di chuyển file</button>
+            <button class="active" data-i18n="rename_suggestions">📝 Gợi ý đổi tên file</button>
+            <button id="renameFolderBtn" data-i18n="rename_folder">🏷️ Đổi tên thư mục</button>
+            <button id="newFolderBtn" data-i18n="new_folder">📁 Tạo thư mục mới</button>
+            <button id="helpBtn" data-i18n="help">Trợ giúp</button>
+        </div>
+
+        <div class="table-header">
+            <div></div>
+            <div data-i18n="column_filename">Tên File</div>
+            <div data-i18n="column_suggested_rename">Đề xuất đổi tên</div>
+            <div data-i18n="column_status">Trạng thái</div>
+            <div data-i18n="column_actions">Hành động</div>
+        </div>
+
+        <div class="file-list" id="fileList">
+            <!-- Files will be rendered here dynamically -->
+        </div>
+
+        <div class="footer">
+            <button class="apply-button" id="applyButton">
+                ✓ Áp dụng cho 0 file đã chọn
+            </button>
+            <div class="footer-actions">
+                <button id="selectAllButton" data-i18n="select_all">Chọn tất cả</button>
+                <button id="deselectAllButton" data-i18n="deselect_all">Bỏ chọn tất cả</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="i18n.js"></script>
+    <script src="api.js"></script>
+    <script src="settings.js"></script>
+    <script>
+        // File data - will be populated by API after scanning
+        let files = [];
+
+        // Render file list
+        function renderFiles() {
+            const fileList = document.getElementById('fileList');
+            
+            // Show empty state if no files
+            if (files.length === 0) {
+
+                const emptyTitle = typeof i18n !== 'undefined' ? i18n.t('empty_title') : 'Chưa có dữ liệu phân tích';
+                const emptyMessage = typeof i18n !== 'undefined' ? i18n.t('empty_message_rename') : 'Nhấn nút <strong style="color: #4caf50;">"Bắt đầu Quét"</strong> phía trên để<br>AI phân tích file và tạo gợi ý đổi tên thông minh';
+                const emptyTip = typeof i18n !== 'undefined' ? i18n.t('empty_tip') : '💡 Mẹo: Đảm bảo đã chọn thư mục từ trang Welcome';
+                
+                fileList.innerHTML = `
+                    <div style="text-align: center; padding: 60px 20px; color: var(--text-secondary);">
+                        <div style="font-size: 64px; margin-bottom: 20px;">📝</div>
+                        <h3 style="color: var(--text-primary); margin-bottom: 10px;">${emptyTitle}</h3>
+                        <p style="font-size: 14px; margin-bottom: 20px;">
+                            ${emptyMessage}
+                        </p>
+                        <p style="font-size: 13px; color: var(--text-secondary); opacity: 0.6;">
+                            ${emptyTip}
+                        </p>
+                    </div>
+                `;
+                updateApplyButton();
+                return;
+            }
+            
+            // Render files normally
+            fileList.innerHTML = files.map(file => `
+                <div class="file-item ${file.checked ? 'selected' : ''}" data-id="${file.id}">
+                    <div>
+                        <input type="checkbox" class="file-checkbox" 
+                               ${file.checked ? 'checked' : ''} 
+                               onchange="toggleCheck(${file.id})">
+                    </div>
+                    <div class="file-info">
+                        <span class="file-icon">${file.icon}</span>
+                        <div class="file-details">
+                            <div class="file-name">${file.name}</div>
+                            <div class="file-meta">${file.meta}</div>
+                        </div>
+                    </div>
+                    <div class="file-suggestion" id="suggestion-${file.id}">
+                        ${file.suggestion || (file.aiLoading ? '<span class="loading-spinner">⏳ Đang phân tích...</span>' : '—')}
+                    </div>
+                    <div>
+                        ${file.confidence !== undefined && file.confidence !== null ? getConfidenceBadge(file.confidence) : `<span class="status-badge status-${file.status}">${getStatusText(file.status)}</span>`}
+                    </div>
+                    <div class="file-actions">
+                        ${isImageFile(file.name) ? `<button class="action-button ai-rename" onclick="smartRenameWithAI(${file.id})" ${file.aiLoading ? 'disabled' : ''}>🤖 AI Rename</button>` : ''}
+                        <button class="action-button" onclick="showInfo(${file.id})">ℹ️ Chi tiết</button>
+                        <button class="action-button delete" onclick="deleteFile(${file.id})">🗑️ Xóa</button>
+                    </div>
+                </div>
+            `).join('');
+            
+            updateApplyButton();
+        }
+
+        // Get status text
+        function getStatusText(status, confidence = null) {
+            if (confidence !== null && confidence !== undefined) {
+                // Show confidence-based status
+                const confidencePercent = Math.round(confidence * 100);
+                if (confidence >= 0.8) {
+                    return `Tin cậy cao (${confidencePercent}%)`;
+                } else if (confidence >= 0.6) {
+                    return `Tin cậy trung bình (${confidencePercent}%)`;
+                } else if (confidence >= 0.5) {
+                    return `Tin cậy thấp (${confidencePercent}%)`;
+                } else {
+                    return `Không đáng tin (${confidencePercent}%)`;
+                }
+            }
+            
+            const statusMap = {
+                'ready': 'Sẵn sàng',
+                'review': 'Cần xem',
+                'skip': 'Bỏ qua',
+                'none': 'Chưa có'
+            };
+            return statusMap[status] || 'Không rõ';
+        }
+
+        // Get confidence badge HTML
+        function getConfidenceBadge(confidence) {
+            if (confidence === null || confidence === undefined) {
+                return '<span class="status-badge status-none">Chưa có</span>';
+            }
+
+            const confidencePercent = Math.round(confidence * 100);
+            let statusClass = 'status-review';
+            let fillClass = 'confidence-medium';
+            
+            if (confidence >= 0.8) {
+                statusClass = 'status-ready';
+                fillClass = 'confidence-high';
+            } else if (confidence >= 0.6) {
+                statusClass = 'status-review';
+                fillClass = 'confidence-medium';
+            } else {
+                fillClass = 'confidence-low';
+            }
+
+            return `
+                <div class="confidence-indicator">
+                    <span class="status-badge ${statusClass}">
+                        ${getStatusText(null, confidence)}
+                    </span>
+                    <div class="confidence-bar">
+                        <div class="confidence-fill ${fillClass}" style="width: ${confidencePercent}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Toggle checkbox
+        function toggleCheck(id) {
+            const file = files.find(f => f.id === id);
+            if (file) {
+                file.checked = !file.checked;
+                renderFiles();
+            }
+        }
+
+        // Update apply button
+        function updateApplyButton() {
+            const selectedCount = files.filter(f => f.checked).length;
+            const applyButton = document.getElementById('applyButton');
+            const text = typeof i18n !== 'undefined' ? i18n.t('apply_selected', selectedCount) : `✓ Áp dụng cho ${selectedCount} file đã chọn`;
+            applyButton.textContent = text;
+            applyButton.disabled = selectedCount === 0;
+        }
+
+        // Select all
+        document.getElementById('selectAllButton').addEventListener('click', () => {
+            files.forEach(file => file.checked = true);
+            renderFiles();
+        });
+
+        // Deselect all
+        document.getElementById('deselectAllButton').addEventListener('click', () => {
+            files.forEach(file => file.checked = false);
+            renderFiles();
+        });
+
+        // Show file info
+        function showInfo(id) {
+            const file = files.find(f => f.id === id);
+            if (file) {
+                const confidenceText = file.confidence !== undefined && file.confidence !== null 
+                    ? `${Math.round(file.confidence * 100)}%` 
+                    : 'N/A';
+                const reasonText = file.reason ? `\nLý do: ${file.reason}` : '';
+                const previewText = file.contentPreview ? `\n\nNội dung (preview):\n${file.contentPreview.substring(0, 200)}...` : '';
+                
+                alert(
+                    `📄 Thông tin File:\n\n` +
+                    `Tên hiện tại: ${file.name}\n` +
+                    `Đề xuất đổi tên: ${file.suggestion || 'Không có'}\n` +
+                    `Mức độ tin cậy: ${confidenceText}\n` +
+                    `Trạng thái: ${getStatusText(file.status, file.confidence)}\n` +
+                    `Kích thước: ${file.meta}${reasonText}${previewText}`
+                );
+            }
+        }
+
+        // Check if file is an image
+        function isImageFile(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext);
+        }
+
+        // AI Smart Rename handler
+        async function smartRenameWithAI(id) {
+            const file = files.find(f => f.id === id);
+            if (!file || !file.fullPath) {
+                alert('Không tìm thấy file hoặc đường dẫn file không hợp lệ!');
+                return;
+            }
+
+            // Check if it's an image
+            if (!isImageFile(file.name)) {
+                alert('Chức năng này chỉ dành cho file ảnh!');
+                return;
+            }
+
+            // Set loading state
+            file.aiLoading = true;
+            renderFiles();
+
+            try {
+                // Call Vision AI API
+                const result = await API.analyzeImageVision(file.fullPath);
+                
+                // Update file with suggested name
+                file.suggestion = result.full_suggested_name || result.suggested_name;
+                file.confidence = result.confidence || 0.9;
+                file.status = result.confidence >= 0.8 ? 'ready' : 'review';
+                file.aiLoading = false;
+                
+                // Re-render to show the result
+                renderFiles();
+                
+                // Show success message
+                console.log(`✅ AI suggested: ${file.name} → ${file.suggestion}`);
+                
+            } catch (error) {
+                file.aiLoading = false;
+                renderFiles();
+                
+                console.error('AI Rename error:', error);
+                alert(`Lỗi khi phân tích ảnh: ${error.message || 'Vui lòng kiểm tra cài đặt AI và thử lại!'}`);
+            }
+        }
+
+        // Delete file
+        function deleteFile(id) {
+            if (confirm('Bạn có chắc chắn muốn xóa file này?')) {
+                const index = files.findIndex(f => f.id === id);
+                if (index !== -1) {
+                    files.splice(index, 1);
+                    renderFiles();
+                    alert('File đã được xóa!');
+                }
+            }
+        }
+
+        // Apply button handler
+        document.getElementById('applyButton').addEventListener('click', async () => {
+            const selectedFiles = files.filter(f => f.checked && f.suggestion);
+            if (selectedFiles.length === 0) {
+                alert(i18n.t('apply_no_files'));
+                return;
+            }
+
+            // Confirm before applying
+            const confirmMsg = i18n.t('apply_confirm', 
+                                     selectedFiles.length, 
+                                     selectedFiles[0].name, 
+                                     selectedFiles[0].suggestion);
+            
+            if (!confirm(confirmMsg)) {
+                return;
+            }
+
+            // Show loading state
+            const applyButton = document.getElementById('applyButton');
+            const originalText = applyButton.textContent;
+            applyButton.textContent = i18n.t('apply_renaming');
+            applyButton.disabled = true;
+
+            try {
+                // Prepare files for rename API
+                const filesToRename = selectedFiles.map(f => ({
+                    source_path: f.fullPath,
+                    new_name: f.suggestion || f.suggestedName
+                }));
+
+                console.log('Renaming files:', filesToRename);
+                const response = await API.renameFiles(filesToRename);
+                
+                console.log('Rename results:', response);
+
+                // Show results
+                const successCount = response.success_count || 0;
+                const errorCount = response.error_count || 0;
+                
+                let message = `✅ Hoàn tất đổi tên!\n\n`;
+                message += `✓ Thành công: ${successCount} file\n`;
+                if (errorCount > 0) {
+                    message += `✗ Lỗi: ${errorCount} file\n\n`;
+                    message += `Chi tiết lỗi:\n`;
+                    response.results
+                        .filter(r => r.status === 'error')
+                        .forEach(r => {
+                            message += `• ${r.source}: ${r.message}\n`;
+                        });
+                }
+
+                alert(message);
+
+                // Remove successfully renamed files from the list
+                const successPaths = response.results
+                    .filter(r => r.status === 'success')
+                    .map(r => r.source);
+                
+                files = files.filter(f => !successPaths.includes(f.fullPath));
+                renderFiles();
+
+            } catch (error) {
+                console.error('Error renaming files:', error);
+                alert(i18n.t('apply_error', error.message));
+            } finally {
+                // Restore button state
+                applyButton.textContent = originalText;
+                applyButton.disabled = false;
+            }
+        });
+
+        // Scan button handler - Uses AI-powered rename suggestions
+        document.getElementById('scanButton').addEventListener('click', async () => {
+            const folderPath = localStorage.getItem('selectedFolder');
+            
+            if (!folderPath) {
+                alert(i18n.t('scan_select_folder') || 'Vui lòng chọn thư mục trước!');
+                return;
+            }
+
+            // Show loading state
+            const scanButton = document.getElementById('scanButton');
+            const originalText = scanButton.textContent;
+            scanButton.textContent = i18n.t('scan_scanning') || 'Đang quét và phân tích...';
+            scanButton.disabled = true;
+
+            try {
+                // Call AI-powered scan and suggest names API
+                console.log('🔍 Scanning folder with AI for rename suggestions:', folderPath);
+                const response = await API.scanAndSuggestNames(folderPath, {
+                    scanDepth: 2,
+                    excludePatterns: ['*.dll', '*.exe', '*.sys', 'node_modules/**', '.git/**', '__pycache__/**'],
+                    minConfidence: 0.5,
+                    forceAnalyzeAll: true  // Phân tích tất cả file để không bỏ sót file có tên lộn xộn
+                });
+
+                console.log('✅ Scan results:', response);
+
+                // Convert API suggestions to our file format
+                files = response.suggestions.map((suggestion, index) => {
+                    const fileName = suggestion.original_name;
+                    const suggestedName = suggestion.suggested_name || '';
+                    
+                    // Determine status based on confidence
+                    let status = 'none';
+                    if (!suggestion.should_rename || !suggestedName) {
+                        status = 'skip';
+                    } else if (suggestion.confidence >= 0.8) {
+                        status = 'ready';
+                    } else if (suggestion.confidence >= 0.6) {
+                        status = 'review';
+                    } else {
+                        status = 'review';
+                    }
+
+                    // Format file metadata
+                    const fileSize = suggestion.file_size || 0;
+                    const sizeText = fileSize > 0 ? FileOperations.formatFileSize(fileSize) : 'N/A';
+                    const metaText = `${sizeText} • ${suggestion.file_type || 'N/A'}`;
+
+                    return {
+                        id: index + 1,
+                        icon: FileOperations.getFileIcon(fileName, false),
+                        name: fileName,
+                        meta: metaText,
+                        suggestion: suggestedName,
+                        status: status,
+                        checked: status === 'ready' && suggestion.confidence >= 0.8,
+                        fullPath: suggestion.file_path,
+                        suggestedName: suggestedName,
+                        confidence: suggestion.confidence,
+                        reason: suggestion.reason || '',
+                        fileSize: fileSize,
+                        fileType: suggestion.file_type || '',
+                        contentPreview: suggestion.content_preview || ''
+                    };
+                });
+
+                // If no suggestions, show empty state message
+                if (files.length === 0) {
+                    files = [];
+                    renderFiles();
+                    alert(
+                        `✅ Quét hoàn tất!\n\n` +
+                        `📊 Tổng số file đã quét: ${response.total_files_scanned || 0}\n` +
+                        `📝 File cần đổi tên: ${response.files_need_rename || 0}\n` +
+                        `⏱️ Thời gian: ${(response.scan_time_seconds || 0).toFixed(2)}s\n\n` +
+                        `💡 Không tìm thấy file nào cần đổi tên. Có thể:\n` +
+                        `• Tất cả file đã có tên rõ ràng\n` +
+                        `• Hoặc mức độ tin cậy thấp hơn ngưỡng (0.5)`
+                    );
+                } else {
+                    // Render the updated file list
+                    renderFiles();
+
+                    // Show success message with stats
+                    const highConfidenceCount = files.filter(f => f.confidence >= 0.8).length;
+                    const mediumConfidenceCount = files.filter(f => f.confidence >= 0.6 && f.confidence < 0.8).length;
+                    
+                    alert(
+                        `✅ Quét và phân tích hoàn tất!\n\n` +
+                        `📊 Tổng số file đã quét: ${response.total_files_scanned || 0}\n` +
+                        `📝 File cần đổi tên: ${response.files_need_rename || 0}\n` +
+                        `💡 Đề xuất đổi tên: ${files.length}\n` +
+                        `   • Tin cậy cao (≥80%): ${highConfidenceCount}\n` +
+                        `   • Tin cậy trung bình (60-79%): ${mediumConfidenceCount}\n` +
+                        `⏱️ Thời gian: ${(response.scan_time_seconds || 0).toFixed(2)}s\n\n` +
+                        `👉 Xem chi tiết trong bảng bên dưới!`
+                    );
+                }
+            } catch (error) {
+                console.error('❌ Error scanning folder:', error);
+                const errorMsg = error.message || 'Không xác định được lỗi';
+                alert(
+                    `❌ Lỗi khi quét thư mục:\n\n${errorMsg}\n\n` +
+                    `💡 Vui lòng kiểm tra:\n` +
+                    `• Backend đang chạy\n` +
+                    `• Đường dẫn thư mục hợp lệ\n` +
+                    `• Cài đặt AI (nếu cần)`
+                );
+            } finally {
+                // Restore button state
+                scanButton.textContent = originalText;
+                scanButton.disabled = false;
+            }
+        });
+
+        // Move suggestions button handler - Navigate to filesorting.html
+        document.getElementById('moveSuggestButton').addEventListener('click', () => {
+            window.location.href = 'filesorting.html';
+        });
+
+        // Change folder button handler - Opens native folder picker
+        document.getElementById('changeFolderBtn').addEventListener('click', async () => {
+            const changeFolderBtn = document.getElementById('changeFolderBtn');
+            const originalText = changeFolderBtn.textContent;
+            
+            try {
+                // Show loading state
+                changeFolderBtn.textContent = i18n.t('change_folder_opening');
+                changeFolderBtn.disabled = true;
+                
+                // Call backend API to open native folder picker
+                const response = await API.selectFolder();
+                
+                if (response.success && response.path) {
+                    // Save and update
+                    const cleanPath = response.path.replace(/[\/\\]+$/, '');
+                    localStorage.setItem('selectedFolder', cleanPath);
+                    document.getElementById('folderPath').textContent = cleanPath;
+                    
+                    alert(i18n.t('change_folder_success', cleanPath, i18n.t('start_scan')));
+                    
+                    // Clear file list to avoid confusion
+                    files = [];
+                    renderFiles();
+                } else if (response.cancelled) {
+                    // User cancelled - no error message needed
+                    console.log('User cancelled folder selection');
+                } else {
+                    alert(i18n.t('change_folder_error'));
+                }
+                
+            } catch (error) {
+                console.error('Error selecting folder:', error);
+                
+                // Fallback to manual input if native picker fails
+                if (error.message && error.message.includes('not available')) {
+                    const currentFolder = localStorage.getItem('selectedFolder') || 'C:\\Users\\YourName\\Documents';
+                    const fullPath = prompt(
+                        '📁 Vui lòng nhập đường dẫn thư mục:\n\n' +
+                        'Ví dụ: C:\\Users\\YourName\\Downloads',
+                        currentFolder
+                    );
+                    
+                    if (fullPath && fullPath.trim() && fullPath.trim().length >= 3) {
+                        const cleanPath = fullPath.trim().replace(/[\/\\]+$/, '');
+                        localStorage.setItem('selectedFolder', cleanPath);
+                        document.getElementById('folderPath').textContent = cleanPath;
+                        alert(`✅ Đã chọn thư mục: ${cleanPath}\n\n👉 Nhấn "Bắt đầu Quét" để phân tích thư mục.`);
+                        files = [];
+                        renderFiles();
+                    }
+                } else {
+                    alert(`❌ Lỗi khi chọn thư mục: ${error.message}\n\n` +
+                          `Vui lòng kiểm tra:\n` +
+                          `1. Backend đang chạy\n` +
+                          `2. Có quyền truy cập hệ thống file`);
+                }
+            } finally {
+                // Restore button state
+                changeFolderBtn.textContent = originalText;
+                changeFolderBtn.disabled = false;
+            }
+        });
+
+        // Rename Folder button handler
+        document.getElementById('renameFolderBtn').addEventListener('click', async () => {
+            const currentFolder = localStorage.getItem('selectedFolder');
+            
+            if (!currentFolder) {
+                alert(i18n.t('rename_folder_select_first'));
+                return;
+            }
+            
+            // Get current folder name
+            const currentFolderName = currentFolder.split(/[/\\]/).pop();
+            
+            // Prompt for new name
+            const newName = prompt(
+                `${i18n.t('rename_folder_title')}\n\n` +
+                `${i18n.t('rename_folder_current')} ${currentFolderName}\n\n` +
+                `${i18n.t('rename_folder_prompt')}`,
+                currentFolderName
+            );
+            
+            if (!newName || newName.trim() === '') {
+                return; // User cancelled
+            }
+            
+            if (newName.trim() === currentFolderName) {
+                alert(i18n.t('rename_folder_same_name'));
+                return;
+            }
+            
+            // Confirm action
+            if (!confirm(i18n.t('rename_folder_confirm', currentFolderName, newName.trim()))) {
+                return;
+            }
+            
+            try {
+                // Call backend API to rename folder
+                const response = await API.renameFolder(currentFolder, newName.trim());
+                
+                if (response.status === 'success') {
+                    // Update localStorage with new path
+                    localStorage.setItem('selectedFolder', response.new_path);
+                    document.getElementById('folderPath').textContent = response.new_path;
+                    
+                    alert(i18n.t('rename_folder_success', currentFolderName, newName.trim(), response.new_path));
+                    
+                    // Clear file list since path changed
+                    files = [];
+                    renderFiles();
+                } else {
+                    alert(`❌ ${response.message}`);
+                }
+            } catch (error) {
+                console.error('Error renaming folder:', error);
+                alert(i18n.t('rename_folder_error', error.message));
+            }
+        });
+
+        // New Folder button handler
+        document.getElementById('newFolderBtn').addEventListener('click', async () => {
+            const currentFolder = localStorage.getItem('selectedFolder');
+            
+            if (!currentFolder) {
+                alert(i18n.t('new_folder_select_source'));
+                return;
+            }
+            
+            const folderName = prompt(i18n.t('new_folder_prompt_filenaming'), i18n.t('new_folder_default_name'));
+            
+            if (folderName && folderName.trim() !== '') {
+                const newFolderPath = `${currentFolder}\\${folderName.trim()}`;
+                
+                try {
+                    // Call backend API to create folder
+                    const response = await API.createFolder(newFolderPath);
+                    
+                    if (response.status === 'success') {
+                        alert(i18n.t('new_folder_success', response.path));
+                    } else if (response.status === 'exists') {
+                        alert(i18n.t('new_folder_exists', response.path));
+                    }
+                } catch (error) {
+                    console.error('Error creating folder:', error);
+                    alert(i18n.t('new_folder_error', error.message));
+                }
+            }
+        });
+
+        // Help button handler
+        document.getElementById('helpBtn').addEventListener('click', () => {
+            const helpText = i18n.t('help_filenaming_title') +
+                           i18n.t('help_filenaming_main') +
+                           i18n.t('help_filenaming_steps') +
+                           i18n.t('help_filenaming_features') +
+                           i18n.t('help_filenaming_tips');
+            alert(helpText);
+        });
+
+        // Load folder path from localStorage
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedFolder = localStorage.getItem('selectedFolder');
+            if (savedFolder) {
+                document.getElementById('folderPath').textContent = savedFolder;
+            }
+            renderFiles();
+        });
+    </script>
+</body>
+</html>
+
